@@ -1,650 +1,568 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Classroom Timer Dashboard</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body, html { width: 100vw; height: 100vh; overflow: hidden; background-color: #f4f5f7; }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Basebot Challenge Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a1220;
+    --bg-2: #0f1c31;
+    --panel: #14253d;
+    --steel: #3b5272;
+    --steel-dim: #26384f;
+    --ink: #e8f1ff;
+    --ink-dim: #8ea3c0;
+    --points: #ffc247;
+    --cyan: #5ee7ff;
+    --red: #ff4d3d;
+    --green: #4dff88;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+  body { position: fixed; inset: 0; }
+  body { display: grid; place-items: center; font-family: "Chakra Petch", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  button { font-family: inherit; }
+  button:focus-visible { outline: .15em solid var(--points); outline-offset: .15em; }
 
-    /* Modal Overlay for Mode Selection and Roster Selection */
-    .modal-overlay {
-      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-      background: rgba(0,0,0,0.6); display: flex; justify-content: center; align-items: center; z-index: 1000;
-    }
-    .modal-card {
-      background: #fff; padding: 24px; border-radius: 16px; width: 80%; max-width: 600px;
-      max-height: 85vh; overflow-y: auto; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-    }
-    .modal-title { font-size: 1.5rem; margin-bottom: 20px; color: #333; }
-    .modal-note { font-size: 0.95rem; color: #6b7280; margin-top: 16px; }
-    .btn-group { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
-    .modal-actions { display: flex; gap: 12px; justify-content: center; margin-top: 20px; }
+  /* 1em = 1% of the stage width, so the whole board scales to any 16:9 space */
+  .stage {
+    --u: min(100vw, 177.78vh); /* JS below replaces this with the exact window size */
+    font-size: calc(var(--u) / 100);
+    width: 100em; height: 56.25em; position: relative; overflow: hidden;
+    background:
+      linear-gradient(rgba(94,160,255,.05) 1px, transparent 1px) 0 0 / 2.5em 2.5em,
+      linear-gradient(90deg, rgba(94,160,255,.05) 1px, transparent 1px) 0 0 / 2.5em 2.5em,
+      radial-gradient(120% 90% at 50% 0%, var(--bg-2), var(--bg) 70%);
+  }
 
-    .btn-choice {
-      padding: 16px 24px; font-size: 1.2rem; font-weight: bold; border-radius: 10px;
-      border: none; cursor: pointer; color: white; background: #4f46e5; transition: transform 0.1s;
-    }
-    .btn-choice:active { transform: scale(0.96); }
-    .btn-secondary {
-      padding: 12px 24px; font-size: 1.05rem; font-weight: bold; border-radius: 10px;
-      border: 1px solid #d1d5db; background: #f3f4f6; color: #374151; cursor: pointer;
-    }
-    .btn-secondary:active { transform: scale(0.96); }
+  header.top {
+    height: 5em; padding: 0 2.4em; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: .12em solid var(--steel-dim);
+    background: linear-gradient(180deg, rgba(20,37,61,.9), rgba(20,37,61,.3));
+  }
+  header.top h1 { font: 800 2em Orbitron, "Chakra Petch", sans-serif; letter-spacing: .06em; }
+  .status { display: flex; align-items: center; gap: 1.6em; font-size: 1.1em; color: var(--ink-dim); font-weight: 600; }
+  .clock { font: 800 1.5em Orbitron, sans-serif; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .daybtn {
+    color: var(--ink); background: var(--panel); border: .1em solid var(--steel); padding: .3em .9em; cursor: pointer; font-weight: 600; font-size: 1em;
+    clip-path: polygon(.5em 0, 100% 0, 100% calc(100% - .5em), calc(100% - .5em) 100%, 0 100%, 0 .5em);
+  }
+  .live { display: flex; align-items: center; gap: .5em; }
+  .live i { width: .8em; height: .8em; border-radius: 50%; background: var(--steel); }
+  .live.ok i { background: var(--cyan); box-shadow: 0 0 .8em var(--cyan); }
+  .live.bad i { background: var(--points); box-shadow: 0 0 .8em var(--points); }
 
-    .roster-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-height: 50vh; overflow-y: auto; margin-top: 15px; width: 100%; }
-    .roster-btn { padding: 12px; font-size: 1rem; border: 1px solid #ccc; background: #f9fafb; border-radius: 8px; cursor: pointer; text-align: left; }
-    .roster-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  main { display: grid; grid-template-columns: 32em 1fr 23em; gap: 1.8em; padding: 1.6em 2.4em 0; height: 49.8em; }
+  .panel { min-height: 0; }
 
-    /* Main Dashboard Layout (iPad Landscape Optimized) */
-    .dashboard { display: flex; width: 100vw; height: 100vh; padding: 12px; gap: 12px; }
-    .left-section { width: 75vw; height: 100%; display: flex; flex-direction: column; background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-    .right-section { width: 25vw; height: 100%; display: flex; flex-direction: column; gap: 12px; }
+  /* ---------- flowchart ---------- */
+  .flowpanel { --c: #a99bff; }
+  .chips { display: flex; gap: .6em; margin-bottom: 1em; }
+  .chip {
+    flex: 1; padding: .45em .5em; text-align: center; cursor: pointer; line-height: 1.15;
+    background: var(--panel); color: var(--ink-dim); border: 0; box-shadow: inset 0 0 0 .12em var(--steel-dim);
+    clip-path: polygon(.6em 0, 100% 0, 100% calc(100% - .6em), calc(100% - .6em) 100%, 0 100%, 0 .6em);
+  }
+  .chip b { display: block; font-size: 1.05em; font-weight: 700; }
+  .chip span { font-size: .85em; }
+  .chip.active { color: var(--ink); box-shadow: inset 0 0 0 .16em var(--cc); background: color-mix(in srgb, var(--cc) 18%, var(--panel)); }
+  .chip.pinned::after { content: "pinned"; display: block; font-size: .7em; color: var(--points); }
 
-    .section-title { font-size: 1.2rem; font-weight: bold; margin-bottom: 8px; text-align: center; color: #1f2937; text-transform: uppercase; letter-spacing: 0.5px; }
+  .col-head { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: .6em; border-bottom: .22em solid var(--c); margin-bottom: 1em; position: relative; }
+  .col-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -.22em; height: .22em; background: repeating-linear-gradient(90deg, transparent 0 1.2em, var(--bg) 1.2em 1.3em); }
+  .cname { font-size: 2.3em; font-weight: 700; line-height: 1; color: var(--c); }
+  .csum { text-align: right; font-size: 1.05em; color: var(--ink-dim); line-height: 1.2; }
+  .csum b { font: 800 1.5em Orbitron, sans-serif; color: var(--points); }
 
-    /* Hallway Checkout Grid */
-    .grid-4x3 { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 12px; flex: 1; }
-    .hallway-btn {
-      background-color: #d8b4fe; border: none; border-radius: 12px; font-size: 2.2rem; font-weight: bold;
-      color: #3b0764; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background 0.2s;
-    }
-    .hallway-btn.active-timer { background-color: #ef4444; color: #fff; }
-    .hallway-btn.expired-timer { animation: overdue-flash 1s steps(1, end) infinite; }
-    @keyframes overdue-flash {
-      0%   { background-color: #facc15; color: #422006; }
-      50%  { background-color: #ea580c; color: #fff; }
-    }
-    .timer-subtext { font-size: 1.2rem; margin-top: 4px; }
+  .row { display: flex; align-items: center; height: 6.6em; }
+  .gap { height: 2em; position: relative; }
 
-    /* Top-Right: Challenge Window */
-    .testing-container { flex: 0 0 30%; background: #fff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-    .status-square {
-      flex: 1; border-radius: 8px; display: flex; align-items: center; justify-content: center;
-      font-size: 1.1rem; font-weight: bold; color: white; text-align: center; padding: 8px;
-    }
-    .status-open { background-color: #22c55e; }
-    .status-closed { background-color: #ef4444; }
+  .node {
+    position: relative; width: 17.5em; height: 100%; padding: .75em 1.1em; color: var(--ink-dim);
+    background: repeating-linear-gradient(135deg, rgba(255,255,255,.025) 0 .4em, transparent .4em .8em), var(--panel);
+    display: flex; flex-direction: column; justify-content: space-between;
+    clip-path: polygon(1em 0, 100% 0, 100% calc(100% - 1em), calc(100% - 1em) 100%, 0 100%, 0 1em);
+    box-shadow: inset 0 0 0 .14em var(--steel-dim);
+    transition: background .4s, color .4s, box-shadow .4s;
+  }
+  .node.small { width: 11em; }
+  .node .name { font-size: 1.6em; font-weight: 600; line-height: 1.05; }
+  .meta { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
+  .pips { display: flex; gap: .2em; }
+  .pip { width: .85em; height: 1.3em; background: var(--steel-dim); display: block; }
+  .small .pip { width: .5em; height: 1em; }
+  .pip.on { background: var(--c); box-shadow: 0 0 .5em var(--c); }
+  .count { font: 800 1.35em Orbitron, sans-serif; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .state { font-size: 1em; font-weight: 600; display: flex; align-items: center; gap: .45em; }
+  .led { width: .75em; height: .75em; border-radius: 50%; background: var(--steel); }
 
-    /* Bottom-Right: Bathroom */
-    .bathroom-container { flex: 1; min-height: 0; background: #fff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-    .bathroom-btn {
-      flex: 1; border: none; border-radius: 12px; font-size: 1.3rem; font-weight: bold; color: white;
-      cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px; text-align: center;
-    }
-    .btn-girls { background-color: #22c55e; }
-    .btn-boys { background-color: #3b82f6; }
-    .bathroom-btn.active-checkout { background-color: #ef4444; }
-    .bathroom-time { font-size: 1rem; margin-top: 4px; }
+  .node.done {
+    color: var(--ink);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--c) 34%, var(--panel)), var(--panel) 85%);
+    box-shadow: inset 0 0 0 .16em var(--c), inset 0 0 1.6em color-mix(in srgb, var(--c) 35%, transparent);
+  }
+  .node.done .led { background: var(--c); box-shadow: 0 0 .8em var(--c); }
+  .node.done .count { color: var(--points); }
+  .node.pop { animation: pop 1.4s ease-out 1; }
+  @keyframes pop { 0% { filter: brightness(2.4); transform: scale(1.04); } 100% { filter: none; transform: none; } }
 
-    /* Manual export */
-    .export-btn {
-      flex: 0 0 48px; border: none; border-radius: 12px; background: #374151; color: #fff;
-      font-size: 1rem; font-weight: bold; cursor: pointer;
-    }
-    .export-btn:active { transform: scale(0.98); }
-  </style>
+  .check { position: absolute; right: .9em; top: .5em; width: 2em; height: 2em; opacity: 0; transform: scale(.4); transition: opacity .25s, transform .4s cubic-bezier(.2,1.6,.4,1); }
+  .check path { fill: none; stroke: var(--c); stroke-width: 3.4; stroke-linecap: square; }
+  .node.done .check { opacity: 1; transform: scale(1); }
+
+  .vconn { position: absolute; left: 8.75em; width: .5em; height: 100%; margin-left: -.25em; background: var(--steel-dim); }
+  .hconn { width: 2em; height: .5em; background: var(--steel-dim); }
+  .vconn.lit, .hconn.lit {
+    background: repeating-linear-gradient(var(--dir, 0deg), var(--c) 0 .5em, color-mix(in srgb, var(--c) 25%, var(--bg)) .5em 1em);
+    background-size: 100% 1em; box-shadow: 0 0 .9em var(--c); animation: flow .9s linear infinite;
+  }
+  .hconn.lit { --dir: 90deg; background-size: 1em 100%; animation-name: flowx; }
+  @keyframes flow  { to { background-position: 0 -1em; } }
+  @keyframes flowx { to { background-position: 1em 0; } }
+
+  /* ---------- where do I ---------- */
+  .where { --cols: 8.2em 7.6em 1fr 8.2em; height: 100%; display: grid; grid-template-rows: auto repeat(4, 1fr); gap: .6em; }
+  .wrow { display: grid; grid-template-columns: var(--cols); gap: .5em; --r: #7bdc9a; }
+  .wrow.head > div { font-size: 1.4em; font-weight: 700; text-align: center; line-height: 1.05; align-self: end; padding-bottom: .15em; }
+  .wrow:not(.head) > div {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: .5em .6em; font-size: 1.2em; font-weight: 600; line-height: 1.2;
+    background: color-mix(in srgb, var(--r) 14%, var(--panel));
+  }
+  .wrow:not(.head) > .lbl { font-size: 1.25em; padding-left: .8em; font-weight: 700; color: var(--r); box-shadow: inset .35em 0 0 var(--r); }
+  .wrow.build { --r: #7bdc9a; } .wrow.test { --r: #a99bff; } .wrow.practice { --r: #ffcb4d; } .wrow.challenge { --r: #ff8aa0; }
+  .wrow small { display: block; font-size: .8em; font-weight: 500; color: var(--ink-dim); margin-top: .2em; }
+  .wrow .five { font: 800 1.1em Orbitron, sans-serif; letter-spacing: -.02em; overflow-wrap: anywhere; color: var(--red); line-height: 1.05; text-shadow: 0 0 .5em rgba(255,77,61,.45); }
+  .wrow .gap2 { display: block; height: .7em; }
+
+  /* ---------- timer ---------- */
+  .timerpanel { display: flex; flex-direction: column; align-items: center; gap: 1.1em; }
+  .lights { display: flex; gap: 1em; padding: .7em 1.2em; background: var(--panel); box-shadow: inset 0 0 0 .12em var(--steel-dim);
+    clip-path: polygon(.8em 0, 100% 0, 100% calc(100% - .8em), calc(100% - .8em) 100%, 0 100%, 0 .8em); }
+  .lights i { width: 2.4em; height: 2.4em; border-radius: 50%; background: #2a1a1f; box-shadow: inset 0 0 0 .14em #4a2a31; transition: background .05s, box-shadow .05s; }
+  .lights i.on { background: var(--red); box-shadow: 0 0 1.2em var(--red), inset 0 0 0 .14em #ff8c80; }
+  .ringwrap { position: relative; width: 19em; height: 19em; }
+  .ringwrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--steel-dim); stroke-width: 7; }
+  .ring-fg { fill: none; stroke: var(--cyan); stroke-width: 7; stroke-linecap: butt; filter: drop-shadow(0 0 .35em var(--cyan)); transition: stroke .3s; }
+  .ringwrap.low .ring-fg { stroke: var(--points); filter: drop-shadow(0 0 .35em var(--points)); }
+  .ringwrap.done .ring-fg { stroke: var(--red); filter: drop-shadow(0 0 .35em var(--red)); }
+  .ringwrap.paused .ring-fg { opacity: .45; }
+  .readout { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .digits { font: 800 3.7em Orbitron, sans-serif; font-variant-numeric: tabular-nums; line-height: 1; }
+  .ringwrap.low .digits { color: var(--points); }
+  .ringwrap.done .digits { color: var(--red); animation: blink .4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .phase { margin-top: .5em; color: var(--ink-dim); font-weight: 600; font-size: 1.1em; }
+  .go {
+    width: 100%; height: 4.6em; font-size: 1.5em; font-weight: 700; color: #06131f; background: var(--cyan); border: 0; cursor: pointer;
+    clip-path: polygon(1em 0, 100% 0, 100% calc(100% - 1em), calc(100% - 1em) 100%, 0 100%, 0 1em);
+    transition: background .2s;
+  }
+  .go.running { background: var(--points); }
+  .go.starting { background: var(--red); color: #fff; }
+  .reset { display: none; color: var(--ink-dim); background: none; border: .1em solid var(--steel); padding: .3em 1.2em; font-size: 1.05em; cursor: pointer; }
+  .reset.show { display: block; }
+
+  /* ---------- challenge window light ---------- */
+  .window {
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: .8em;
+    padding: .9em 1em; font-size: 1.5em; font-weight: 700; color: var(--ink);
+    background: var(--panel); box-shadow: inset 0 0 0 .12em var(--steel-dim);
+    clip-path: polygon(.8em 0, 100% 0, 100% calc(100% - .8em), calc(100% - .8em) 100%, 0 100%, 0 .8em);
+  }
+  .window i { width: 2.4em; height: 2.4em; border-radius: 50%; flex: none; background: var(--red); box-shadow: 0 0 1em var(--red), inset 0 0 0 .12em #ff8c80; transition: background .3s, box-shadow .3s; }
+  .window.open i { background: var(--green); box-shadow: 0 0 1em var(--green), inset 0 0 0 .12em #b6ffcf; }
+
+  /* ---------- clean up alert ---------- */
+  .cleanup { position: absolute; inset: 0; z-index: 20; display: none; place-items: center; pointer-events: none;
+    background: var(--red); animation: cleanflash .8s steps(1) infinite; }
+  .cleanup.show { display: grid; }
+  .cleanup span { font: 800 13em Orbitron, "Chakra Petch", sans-serif; letter-spacing: .02em; max-width: 96em; line-height: .9; text-align: center; color: #fff; text-shadow: 0 0 .15em rgba(0,0,0,.35); }
+  @keyframes cleanflash { 0% { background: var(--red); } 50% { background: #1a0a0a; } }
+  @media (prefers-reduced-motion: reduce) { .cleanup { animation: none; } }
+
+  /* ---------- day gate ---------- */
+  .gate { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(5,10,20,.92); }
+  .gate.hide { display: none; }
+  .gate .box { text-align: center; }
+  .gate h2 { font: 800 2.6em Orbitron, sans-serif; letter-spacing: .04em; margin-bottom: 1em; }
+  .gate .opts { display: flex; gap: 2em; justify-content: center; }
+  .gate button {
+    width: 17em; height: 7em; font-size: 1.7em; font-weight: 700; color: var(--ink); cursor: pointer;
+    background: var(--panel); border: 0; box-shadow: inset 0 0 0 .14em var(--cyan);
+    clip-path: polygon(1em 0, 100% 0, 100% calc(100% - 1em), calc(100% - 1em) 100%, 0 100%, 0 1em);
+  }
+  .gate button:hover { background: color-mix(in srgb, var(--cyan) 22%, var(--panel)); }
+  .gate button small { display: block; font-size: .55em; color: var(--ink-dim); font-weight: 500; margin-top: .4em; }
+
+  @media (prefers-reduced-motion: reduce) { .vconn.lit, .hconn.lit, .node.pop, .ringwrap.done .digits { animation: none; } }
+</style>
 </head>
 <body>
+<div class="stage">
+  <header class="top">
+    <h1>PLTW Challenges</h1>
+    <div class="status">
+      <span class="live" id="live"><i></i><span id="liveText">Connecting</span></span>
+      <button class="daybtn" id="dayBtn">Normal day</button>
+      <button class="daybtn" id="fsBtn">Full screen</button>
+      <span class="clock" id="clock">--:--</span>
+    </div>
+  </header>
 
-  <div id="mode-modal" class="modal-overlay">
-    <div class="modal-card">
-      <h2 class="modal-title">Select Day Schedule Mode</h2>
-      <div class="btn-group">
-        <button class="btn-choice" onclick="selectMode('normal')">Normal Day</button>
-        <button class="btn-choice" onclick="selectMode('early')" style="background-color: #f59e0b;">Early Dismissal</button>
+  <main>
+    <section class="panel flowpanel" id="flow"></section>
+
+    <section class="panel">
+      <div class="where">
+        <div class="wrow head"><div></div><div>Where do I?</div><div>What do I do?</div><div>How long should it take?</div></div>
+        <div class="wrow build"><div class="lbl">Build</div><div>At Your Table</div><div>Design and build attachments for your robot to complete challenges</div><div>As long as you need</div></div>
+        <div class="wrow test"><div class="lbl">Test</div><div>Hallway<small>(Away From Other Groups)</small></div><div>Test what I built to see if it works</div><div><span class="five">5 minutes</span></div></div>
+        <div class="wrow practice"><div class="lbl">Practice</div><div>Arena</div><div>Try to get 3 blocks into the safe zone in under 2 minutes</div><div>As long as you need<span class="gap2"></span>2 minutes if anyone is waiting</div></div>
+        <div class="wrow challenge"><div class="lbl">Challenge</div><div>Arena</div><div>Try to get 3 blocks into the safe zone in under 2 minutes</div><div>2 minutes or less</div></div>
       </div>
-      <p id="mode-note" class="modal-note" style="display: none;"></p>
+    </section>
+
+    <section class="panel timerpanel">
+      <div class="lights" id="lights"><i></i><i></i><i></i><i></i></div>
+      <div class="ringwrap" id="ringwrap">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="ring-bg" cx="50" cy="50" r="44"/>
+          <circle class="ring-fg" id="ringfg" cx="50" cy="50" r="44" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/>
+        </svg>
+        <div class="readout"><div class="digits" id="digits">2:00</div><div class="phase" id="phase">Ready</div></div>
+      </div>
+      <button class="go" id="go">Start</button>
+      <div class="window" id="window"><i></i><span id="windowText">Challenge window closed</span></div>
+      <button class="reset" id="resetBtn">Reset to 2:00</button>
+    </section>
+  </main>
+
+  <div class="gate" id="gate">
+    <div class="box">
+      <h2>What kind of day is it?</h2>
+      <div class="opts">
+        <button data-day="normal">Normal day<small>Full class periods</small></button>
+        <button data-day="early">Early dismissal<small>Shortened periods</small></button>
+      </div>
     </div>
   </div>
+  <div class="cleanup" id="cleanup" aria-live="assertive"><span>CLEAN UP</span></div>
+</div>
 
-  <div id="roster-modal" class="modal-overlay" style="display: none;">
-    <div class="modal-card">
-      <h2 id="roster-title" class="modal-title">Select Teacher</h2>
-      <div id="roster-content" class="btn-group"></div>
-      <div id="roster-actions" class="modal-actions"></div>
+<script>
+/* ================= SETTINGS ================= */
+const SHEET_ID  = "1KF3vXMmO3N5adfTs9z9EOO1JEMKyGA5wdxGudCV43DA";
+const THRESHOLD = 10;       // checkmarks needed to complete a stage
+const POLL_MS   = 10000;    // how often to re-read the sheet
+const SOUND     = "points.mp3";
+const TIMER_MS  = 2 * 60 * 1000;
+const START_LOW_HZ  = 660;   // beeps 1-3
+const START_HIGH_HZ = 1320;  // beep 4 (higher, like the F1 start)
+
+// "tab" must match the tab name in the spreadsheet exactly
+const CLASSES = [
+  { id: "tyrakowski", name: "Tyrakowski", tab: "Tyrakowski", color: "#a99bff" },
+  { id: "josefowicz", name: "Josefowicz", tab: "Josefowicz", color: "#ff8aa0" },
+  { id: "friedman",   name: "Friedman",   tab: "Friedman",   color: "#ffcb4d" }
+];
+const t = s => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+const SCHEDULES = {
+  normal: { tyrakowski: [t("8:05"), t("8:45")], josefowicz: [t("9:35"), t("10:15")], friedman: [t("10:15"), t("10:55")] },
+  early:  { tyrakowski: [t("8:05"), t("8:35")], josefowicz: [t("9:15"), t("9:45")],  friedman: [t("9:45"),  t("10:15")] }
+};
+// Sheet columns: B, C, D, E (and an optional "Side Quest" column F)
+const STEPS = [
+  { id: "finish", name: "Finish Basebot", re: /finish/i,        col: 1 },
+  { id: "c1",     name: "Challenge 1",    re: /challenge\s*1/i, col: 2 },
+  { id: "c2",     name: "Challenge 2",    re: /challenge\s*2/i, col: 3 },
+  { id: "c3",     name: "Challenge 3",    re: /challenge\s*3/i, col: 4 },
+  { id: "side",   name: "Side Quest",     re: /side/i,          col: 5, small: true }
+];
+
+/* ================= STATE ================= */
+let day = null;                    // "normal" | "early"
+let pinned = null;                 // class id chosen by hand, or null for automatic
+let data = {};                     // class id -> { counts, done, hasSide, loaded }
+let fresh = new Set();             // steps that just completed (for the flash)
+let shownClass = null;
+const params = new URLSearchParams(location.search);
+let timeOffset = 0;
+if (params.get("time")) timeOffset = t(params.get("time")) * 60000 - (Date.now() - new Date().setHours(0,0,0,0));
+const nowDate = () => new Date(Date.now() + timeOffset);
+const minsNow = () => { const d = nowDate(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+
+function autoClass() {
+  const sch = SCHEDULES[day || "normal"], m = minsNow();
+  for (const c of CLASSES) if (m < sch[c.id][1]) return c.id;   // in session, or next up
+  return CLASSES[CLASSES.length - 1].id;                          // after the last class
+}
+const currentId = () => pinned || autoClass();
+const fmt = m => { const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0"); return `${h > 12 ? h - 12 : h}:${mm}`; };
+
+/* ================= AUDIO ================= */
+const pointsAudio = new Audio(SOUND);
+pointsAudio.preload = "auto";
+let actx = null;
+function ctx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); return actx; }
+function unlockAudio() {          // runs on the first click so later sounds are allowed to play
+  ctx();
+  pointsAudio.muted = true;
+  pointsAudio.play().then(() => { pointsAudio.pause(); pointsAudio.currentTime = 0; pointsAudio.muted = false; }).catch(() => { pointsAudio.muted = false; });
+}
+function playPoints() { pointsAudio.currentTime = 0; pointsAudio.play().catch(() => {}); }
+function beep(freq, at, dur, vol = .12, type = "sine") {
+  const c = ctx(), o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .04);
+  g.gain.setValueAtTime(vol, at + dur - .08); g.gain.linearRampToValueAtTime(0, at + dur);
+  o.connect(g).connect(c.destination); o.start(at); o.stop(at + dur + .02);
+}
+
+/* ================= SHEET ================= */
+let seq = 0;
+function fetchTab(c) {
+  return new Promise(resolve => {
+    const fn = `__gv${++seq}`, s = document.createElement("script");
+    let finished = false;
+    const end = v => { if (finished) return; finished = true; clearTimeout(timer); delete window[fn]; s.remove(); resolve(v); };
+    const timer = setTimeout(() => end(null), 9000);
+    window[fn] = r => end(r);
+    s.onerror = () => end(null);
+    s.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=${encodeURIComponent("out:json;responseHandler:" + fn)}` +
+            `&sheet=${encodeURIComponent(c.tab)}&headers=1&_=${Date.now()}`;
+    document.head.appendChild(s);
+  });
+}
+const ticked = cell => {
+  if (!cell || cell.v == null) return false;
+  if (cell.v === true) return true;
+  return typeof cell.v === "string" && /^(true|✓|✔|x|yes|y)$/i.test(cell.v.trim());
+};
+function parse(r) {
+  if (!r || r.status !== "ok" || !r.table) return null;
+  const cols = r.table.cols, rows = r.table.rows || [];
+  const counts = {}; let hasSide = false;
+  STEPS.forEach(st => {
+    let idx = cols.findIndex((col, i) => i > 0 && st.re.test(col.label || ""));
+    if (idx < 0 && st.id !== "side") idx = st.col;
+    if (idx < 0 || idx >= cols.length) { counts[st.id] = 0; return; }
+    if (st.id === "side") hasSide = true;
+    counts[st.id] = rows.filter(row => ticked(row.c && row.c[idx])).length;
+  });
+  const done = {};
+  STEPS.forEach(st => done[st.id] = st.id === "side" && !hasSide ? !!(counts.c3 >= THRESHOLD) : counts[st.id] >= THRESHOLD);
+  return { counts, done, hasSide, loaded: true };
+}
+
+async function poll() {
+  const results = await Promise.all(CLASSES.map(fetchTab));
+  const live = document.getElementById("live");
+  let ok = 0, anyNew = false;
+  const showing = currentId();
+  fresh = new Set();
+  CLASSES.forEach((c, i) => {
+    const next = parse(results[i]);
+    if (!next) return;
+    ok++;
+    const prev = data[c.id];
+    if (prev && prev.loaded && c.id === showing) {
+      STEPS.forEach(st => { if (!prev.done[st.id] && next.done[st.id]) { anyNew = true; fresh.add(st.id); } });
+    }
+    data[c.id] = next;
+  });
+  live.className = "live " + (ok ? "ok" : "bad");
+  document.getElementById("liveText").textContent = ok
+    ? "Live · " + nowDate().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })
+    : "Can't read the sheet";
+  render();
+  if (anyNew) playPoints();
+}
+
+/* ================= FLOWCHART ================= */
+const CHECK = '<svg class="check" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 17 L13 25 L28 7"/></svg>';
+function node(st, d) {
+  const done = d && d.done[st.id];
+  const n = d ? d.counts[st.id] || 0 : 0;
+  const showPips = st.id !== "side" || (d && d.hasSide);
+  const pips = showPips ? `<div class="pips">${Array.from({ length: THRESHOLD }, (_, i) => `<i class="pip ${i < n ? "on" : ""}"></i>`).join("")}</div>` : "";
+  const label = !d ? "Loading" : done ? "Complete" : (st.id === "side" && !d.hasSide) ? "After Challenge 3" : n ? "In progress" : "Not started";
+  return `<div class="node ${st.small ? "small" : ""} ${done ? "done" : ""} ${fresh.has(st.id) ? "pop" : ""}">
+    ${CHECK}
+    <div class="name">${st.name}</div>
+    <div class="meta">
+      ${showPips ? pips : `<div class="state"><i class="led"></i>${label}</div>`}
+      ${showPips && !st.small ? `<span class="count">${n}/${THRESHOLD}</span>` : ""}
     </div>
-  </div>
+  </div>`;
+}
+function render() {
+  const sch = SCHEDULES[day || "normal"];
+  const cur = currentId();
+  const c = CLASSES.find(x => x.id === cur), d = data[cur];
+  shownClass = cur;
+  const lit = id => d && d.done[id];
+  const completed = d ? STEPS.filter(st => st.id !== "side" && d.done[st.id]).length : 0;
+  document.getElementById("dayBtn").textContent = day === "early" ? "Early dismissal" : "Normal day";
+  const flow = document.getElementById("flow");
+  flow.style.setProperty("--c", c.color);
+  flow.innerHTML = `
+    <div class="chips">${CLASSES.map(x => `<button class="chip ${x.id === cur ? "active" : ""} ${pinned === x.id ? "pinned" : ""}" data-id="${x.id}" style="--cc:${x.color}">
+      <b>${x.name}</b><span>${fmt(sch[x.id][0])}–${fmt(sch[x.id][1])}</span></button>`).join("")}</div>
+    <div class="col-head"><div class="cname">${c.name}</div><div class="csum"><b>${completed}</b> of 4<br>stages complete</div></div>
+    <div class="flow">
+      <div class="row">${node(STEPS[3], d)}<div class="hconn ${lit("c3") ? "lit" : ""}"></div>${node(STEPS[4], d)}</div>
+      <div class="gap"><div class="vconn ${lit("c2") ? "lit" : ""}"></div></div>
+      <div class="row">${node(STEPS[2], d)}</div>
+      <div class="gap"><div class="vconn ${lit("c1") ? "lit" : ""}"></div></div>
+      <div class="row">${node(STEPS[1], d)}</div>
+      <div class="gap"><div class="vconn ${lit("finish") ? "lit" : ""}"></div></div>
+      <div class="row">${node(STEPS[0], d)}</div>
+    </div>`;
+  fresh = new Set();
+}
+document.getElementById("flow").addEventListener("click", e => {
+  const chip = e.target.closest(".chip"); if (!chip) return;
+  pinned = pinned === chip.dataset.id ? null : chip.dataset.id;   // click again to go back to automatic
+  render();
+});
 
-  <div class="dashboard">
-    <div class="left-section">
-      <div class="section-title">Hallway Checkout</div>
-      <div class="grid-4x3" id="hallway-grid"></div>
-    </div>
+/* ================= CHALLENGE WINDOW ================= */
+// minutes since midnight: [open, close)
+const WINDOWS = {
+  normal: [[495, 520], [585, 610], [625, 650]],   // 8:15-8:40, 9:45-10:10, 10:25-10:50
+  early:  [[495, 510], [565, 580], [595, 610]]    // 8:15-8:30, 9:25-9:40, 9:55-10:10
+};
+// clean up alert: shows for CLEANUP_MINUTES starting at each time (minutes since midnight)
+const CLEANUP_MINUTES = 2;
+const CLEANUPS = {
+  normal: ["08:43", "10:13", "10:54"].map(t),
+  early:  ["08:33", "09:43", "10:13"].map(t)
+};
+function updateCleanup() {
+  const m = minsNow();
+  const on = !!day && CLEANUPS[day].some(a => m >= a && m < a + CLEANUP_MINUTES);
+  document.getElementById("cleanup").classList.toggle("show", on);
+}
+function updateWindow() {
+  const m = minsNow();
+  const open = WINDOWS[day || "normal"].some(([a, b]) => m >= a && m < b);
+  document.getElementById("window").classList.toggle("open", open);
+  document.getElementById("windowText").textContent = open ? "Challenge window open" : "Challenge window closed";
+}
 
-    <div class="right-section">
-      <div class="testing-container">
-        <div class="section-title">Challenge Window</div>
-        <div id="testing-status" class="status-square status-closed">Challenge Window Closed</div>
-      </div>
+/* ================= HEADER + DAY GATE ================= */
+const gate = document.getElementById("gate");
+gate.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  unlockAudio();
+  day = b.dataset.day; pinned = null;
+  gate.classList.add("hide");
+  render();
+  updateWindow();
+  updateCleanup();
+});
+document.getElementById("dayBtn").addEventListener("click", () => gate.classList.remove("hide"));
+function tick() {
+  document.getElementById("clock").textContent = nowDate().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (day && !pinned && autoClass() !== shownClass) render();
+  updateWindow();
+  updateCleanup();
+}
 
-      <div class="bathroom-container">
-        <div class="section-title">Bathroom</div>
-        <button id="btn-girls" class="bathroom-btn btn-girls" onclick="initiateBathroomCheckout('Girls')">
-          <span>Girls</span>
-        </button>
-        <button id="btn-boys" class="bathroom-btn btn-boys" onclick="initiateBathroomCheckout('Boys')">
-          <span>Boys</span>
-        </button>
-      </div>
+/* ================= TIMER ================= */
+const $ = id => document.getElementById(id);
+const goBtn = $("go"), digits = $("digits"), phase = $("phase"), wrap = $("ringwrap"), ringfg = $("ringfg"), resetBtn = $("resetBtn");
+const lightEls = [...$("lights").children];
+let tState = "idle", remaining = TIMER_MS, endAt = 0, tInt = null, timeouts = [];
 
-      <button class="export-btn" onclick="generatePDF()">Export Log (PDF)</button>
-    </div>
-  </div>
+function show() {
+  const secs = Math.ceil(remaining / 1000), m = Math.floor(secs / 60), s = String(secs % 60).padStart(2, "0");
+  digits.textContent = `${m}:${s}`;
+  ringfg.setAttribute("stroke-dashoffset", String(100 * (1 - remaining / TIMER_MS)));
+  wrap.classList.toggle("low", tState === "running" && remaining <= 10000);
+  wrap.classList.toggle("paused", tState === "paused");
+  wrap.classList.toggle("done", tState === "done");
+}
+function setUI() {
+  const map = {
+    idle:     ["Start",  "Ready",       ""],
+    starting: ["Cancel", "Get ready",   "starting"],
+    running:  ["Pause",  "Counting down", "running"],
+    paused:   ["Resume", "Paused",      ""],
+    done:     ["Start",  "Time",        ""]
+  }[tState];
+  goBtn.textContent = map[0]; phase.textContent = map[1]; goBtn.className = "go " + map[2];
+  resetBtn.classList.toggle("show", tState === "paused");
+  show();
+}
+const lights = n => lightEls.forEach((el, i) => el.classList.toggle("on", i < n));
+const later = (fn, ms) => timeouts.push(setTimeout(fn, ms));
+function clearAll() { timeouts.forEach(clearTimeout); timeouts = []; clearInterval(tInt); }
 
-  <script>
-    // ---------- Settings ----------
-    const TZ = 'America/Chicago';
-    const STORAGE_KEY = 'classroomDashboard_v2';
-    const HALLWAY_SECONDS = 300;      // 5-minute hallway timer
-    const OVERDUE_REPEAT_SEC = 60;    // repeat the "not checked back in" announcement this often
-    const AUDIO_GRACE_MIN = 2;        // play a song up to 2 min late if the iPad was asleep at the exact minute
-    const PDF_GRACE_MIN = 60;         // auto-export up to 60 min late if the iPad was asleep at the exact minute
+function startSequence() {              // four F1-style start beeps, then lights out and the clock runs
+  tState = "starting"; remaining = TIMER_MS; setUI();
+  const c = ctx(), t0 = c.currentTime + .08, gapS = .9;
+  for (let i = 0; i < 4; i++) { beep(i === 3 ? START_HIGH_HZ : START_LOW_HZ, t0 + i * gapS, i === 3 ? .6 : .4, .14, "sine"); later(() => lights(i + 1), 80 + i * gapS * 1000); }
+  later(() => { lights(0); run(); }, 80 + 3 * gapS * 1000 + 900);
+}
+function run() {
+  tState = "running"; endAt = performance.now() + remaining; setUI();
+  clearInterval(tInt);
+  tInt = setInterval(() => {
+    remaining = Math.max(0, endAt - performance.now());
+    show();
+    if (remaining <= 0) finish();
+  }, 100);
+}
+function finish() {
+  clearInterval(tInt); tState = "done"; remaining = 0; setUI();
+  const c = ctx(), t0 = c.currentTime + .05;
+  for (let i = 0; i < 6; i++) beep(1000, t0 + i * .3, .2, .16, "sine");
+  later(resetTimer, 2400);
+}
+function resetTimer() { clearAll(); lights(0); tState = "idle"; remaining = TIMER_MS; setUI(); }
 
-    // Google Sheet logging: paste the Apps Script web app URL (ends in /exec) between the quotes.
-    // Leave blank to turn sheet logging off.
-    const SHEET_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbzQLPzyip_eZx6FHuGNV4hi91XSm0eK6oEibiJwgwenL4G4mEWwQXc64UcKLXoMOTk/exec';
-    const SHEET_QUEUE_KEY = 'classroomDashboard_sheetQueue';
+goBtn.addEventListener("click", () => {
+  ctx();
+  if (tState === "idle") startSequence();
+  else if (tState === "starting") resetTimer();
+  else if (tState === "running") { clearInterval(tInt); remaining = Math.max(0, endAt - performance.now()); tState = "paused"; setUI(); }
+  else if (tState === "paused") run();
+  else if (tState === "done") resetTimer();
+});
+resetBtn.addEventListener("click", resetTimer);
 
-    // Audio files must be in the same folder as this HTML file
-    const miserlouAudio = new Audio('miserlou.mp3');
-    const rumbleAudio = new Audio('rumble.mp3');
+/* ================= FIT TO SCREEN ================= */
+const stageEl = document.querySelector(".stage");
+function fit() {                      // size the 16:9 board to the visible window (works with browser bars)
+  const w = window.innerWidth, h = window.innerHeight;
+  stageEl.style.setProperty("--u", Math.min(w, h * 16 / 9) + "px");
+}
+fit();
+window.addEventListener("resize", fit);
+window.addEventListener("orientationchange", () => setTimeout(fit, 200));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
 
-    // Times are 24-hour "HH:MM" Chicago time; challenge windows are [startMinute, endMinute)
-    const SCHEDULES = {
-      normal: {
-        challenge: [['08:15', '08:40'], ['09:45', '10:10'], ['10:25', '10:50']],
-        miserlou: ['08:43', '10:13', '10:54'],
-        rumble: ['12:18', '13:23', '14:23'],
-        pdf: '14:30'
-      },
-      early: {
-        challenge: [['08:15', '08:30'], ['09:25', '09:40'], ['09:55', '10:10']],
-        miserlou: ['08:33', '09:43', '10:13'],
-        rumble: ['11:23', '12:03', '12:53'],
-        pdf: '13:30'
-      }
-    };
+const fsBtn = document.getElementById("fsBtn"), root = document.documentElement;
+if (!root.requestFullscreen && !root.webkitRequestFullscreen) fsBtn.style.display = "none";
+fsBtn.addEventListener("click", () => {
+  const on = document.fullscreenElement || document.webkitFullscreenElement;
+  if (on) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+});
+document.addEventListener("fullscreenchange", () => { fsBtn.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; setTimeout(fit, 100); });
 
-    // Rosters Data
-    const rosters = {
-      Tyrakowski: ["Mason Michael Bishop","Aidan Diaz","Mia Yesugen Dovchinsuren","Sindhu Dumbala","Emma Eve Grasyuk","Evelyn Ignatyev","Armaan Khan","Vidhun Kishorekumar","Moksha Reddy Maddike","Mason Elaine Michelson","Ajith Karthikeya Nidumolu","Sophia Anastasia Nitkiewicz","Vansh Pandey","Krish Gaurang Patel","Arnavi Vinay Rao","Saathvik Satish","Mihir Saxena","Jeremy Jiwoo Shin","Nikhilesh Shivananda","Sofia Aracely Staski","Tanmay Teotia","Swara Nimitt Thakore","Heaven Williams"],
-      Friedman: ["Joi Badia","Brodi Luan Caushi","Timothy Stephen Chen","Kennedy Elizabeth Connors","Sniksha Edem","Kabir Gaba","Shivali Gorai","Emmett Daniel Jamerson","Walter Lawrence Kansler","Vidita Prafulla Khasbag","Jayden Jing Ren Khor","Vidhula Mahesh","Vikram Harish Nair","Ansh K Nirmal","Iker Olvera","Richard Krishna Potula","Natalie Elaine Raff","Shrutika Rawat","Merushi Shah","Levi Joshua Stettner","Selma Toplic","Aahan Yadav"],
-      Josefowicz: ["Sai Rishith Abbagani","Shanaya Agarwal","Kayleigh Sieun Ahn","Aarna Mythily Amarnath","Yuvika Bijwe","Brady Kevin Connors","Advik Dhane","Isabella Gjorgjiev","Jaxon Griffel","Pranav Jagadeshkumar","Abida Lyksykov","Alexis Marie Mescher","Adriana Dinkov Mihaylov","Enguuntugs Munkhzorig","Ariunsanaa Odkhuu","Aubrey Marie Plontke","Caleb Qi","Mishika Rawat","Benjamin Ari Richter","Vivaan Tandon","Vian Vijayababu"]
-    };
-
-    // ---------- Time helpers ----------
-    function chicagoParts(d = new Date()) {
-      const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: TZ, hour12: false,
-        year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', second: '2-digit'
-      }).formatToParts(d);
-      const get = type => parts.find(p => p.type === type).value;
-      let hrs = parseInt(get('hour'), 10);
-      if (hrs === 24) hrs = 0; // some browsers report midnight as 24
-      return {
-        dateKey: `${get('year')}-${get('month')}-${get('day')}`,
-        hrs,
-        mins: parseInt(get('minute'), 10)
-      };
-    }
-    function currentMinutesNow() {
-      const p = chicagoParts();
-      return p.hrs * 60 + p.mins;
-    }
-    function toMin(hhmm) {
-      const [h, m] = hhmm.split(':').map(Number);
-      return h * 60 + m;
-    }
-    function fmtClock(ts) {
-      return new Date(ts).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
-    }
-    function fmtDuration(totalSeconds) {
-      totalSeconds = Math.max(0, Math.floor(totalSeconds));
-      const m = Math.floor(totalSeconds / 60);
-      const s = totalSeconds % 60;
-      return `${m}:${s < 10 ? '0' : ''}${s}`;
-    }
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
-
-    // ---------- Saved state (survives a refresh; resets each new day) ----------
-    function freshState(dateKey) {
-      return {
-        dateKey,
-        mode: null,
-        log: [],                                   // { name, teacher, gender, out, back }
-        played: {},                                // which songs / PDF already fired today
-        bathroom: { Girls: null, Boys: null },     // { name, start, logIndex }
-        hallway: Array(12).fill(null).map(() => ({ endAt: null, expired: false }))
-      };
-    }
-    function loadState() {
-      const today = chicagoParts().dateKey;
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const saved = JSON.parse(raw);
-          if (saved && saved.dateKey === today) return saved;
-        }
-      } catch (e) { /* storage unavailable; start fresh */ }
-      return freshState(today);
-    }
-    function saveState() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
-    }
-
-    let state = loadState();
-    let currentGenderCheckout = null;
-
-    // ---------- Build Hallway Grid ----------
-    const hallwayGrid = document.getElementById('hallway-grid');
-    for (let i = 1; i <= 12; i++) {
-      const btn = document.createElement('button');
-      btn.className = 'hallway-btn';
-      btn.id = `hallway-btn-${i}`;
-      btn.onclick = () => handleHallwayClick(i - 1);
-      btn.innerHTML = `<span>${i}</span><span class="timer-subtext" id="hallway-timer-${i}"></span>`;
-      hallwayGrid.appendChild(btn);
-    }
-
-    // ---------- Mode selection ----------
-    function showModeModal() {
-      const note = document.getElementById('mode-note');
-      if (state.log.length > 0) {
-        note.textContent = `Restored ${state.log.length} bathroom checkout${state.log.length === 1 ? '' : 's'} from earlier today.`;
-        note.style.display = 'block';
-      } else {
-        note.style.display = 'none';
-      }
-      document.getElementById('mode-modal').style.display = 'flex';
-    }
-
-    function selectMode(mode) {
-      state.mode = mode;
-
-      // Don't blast a song that was scheduled before the mode was picked
-      const cur = currentMinutesNow();
-      const sched = SCHEDULES[mode];
-      ['miserlou', 'rumble'].forEach(k => {
-        sched[k].forEach(t => {
-          if (toMin(t) < cur) state.played[`${mode}_${k}_${t}`] = true;
-        });
-      });
-      saveState();
-
-      document.getElementById('mode-modal').style.display = 'none';
-
-      // Unlock audio for Safari/iOS (muted so nothing is heard)
-      [miserlouAudio, rumbleAudio].forEach(a => {
-        a.muted = true;
-        a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
-                .catch(() => { a.muted = false; });
-      });
-
-      // Unlock speech for Safari/iOS
-      if ('speechSynthesis' in window) {
-        const u = new SpeechSynthesisUtterance(' ');
-        u.volume = 0;
-        window.speechSynthesis.speak(u);
-      }
-
-      tick();
-    }
-
-    // ---------- Hallway Logic ----------
-    function handleHallwayClick(idx) {
-      const h = state.hallway[idx];
-      if (h.expired || h.endAt) {
-        // Cancel a running timer, or reset an expired one back to purple
-        h.endAt = null;
-        h.expired = false;
-        h.lastAnnounced = null;
-      } else {
-        // Start 5 min countdown (stored as an end time so it stays accurate if the iPad sleeps)
-        h.endAt = Date.now() + HALLWAY_SECONDS * 1000;
-      }
-      saveState();
-      updateHallway(Date.now());
-    }
-
-    function updateHallway(now) {
-      state.hallway.forEach((h, idx) => {
-        const btn = document.getElementById(`hallway-btn-${idx + 1}`);
-        const label = document.getElementById(`hallway-timer-${idx + 1}`);
-
-        if (h.endAt && !h.expired) {
-          const left = Math.ceil((h.endAt - now) / 1000);
-          if (left > 0) {
-            btn.className = 'hallway-btn active-timer';
-            label.textContent = fmtDuration(left);
-            return;
-          }
-          h.expired = true;
-          saveState();
-        }
-
-        if (h.expired) {
-          // Overdue: flash, show how long past 5 minutes, and announce every minute until tapped
-          if (btn.className !== 'hallway-btn expired-timer') btn.className = 'hallway-btn expired-timer';
-          label.textContent = `+${fmtDuration((now - h.endAt) / 1000)}`;
-          if (!h.lastAnnounced || now - h.lastAnnounced >= OVERDUE_REPEAT_SEC * 1000) {
-            h.lastAnnounced = now;
-            saveState();
-            announceGroup(idx + 1);
-          }
-        } else {
-          btn.className = 'hallway-btn';
-          label.textContent = '';
-        }
-      });
-    }
-
-    function announceGroup(groupNum) {
-      if ('speechSynthesis' in window) {
-        const text = `Group ${groupNum}, Group ${groupNum}. Group ${groupNum} has not checked back in.`;
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-      }
-    }
-
-    // ---------- Bathroom Logic ----------
-    function initiateBathroomCheckout(gender) {
-      const b = state.bathroom[gender];
-      if (b) {
-        // Student is back: record return time
-        const entry = state.log[b.logIndex];
-        if (entry && !entry.back) {
-          entry.back = Date.now();
-          sendToSheet({
-            action: 'in',
-            date: sheetDate(entry.out),
-            name: entry.name,
-            teacher: entry.teacher || '',
-            timeOut: fmtClock(entry.out),
-            timeIn: fmtClock(entry.back),
-            timeGone: fmtDuration((entry.back - entry.out) / 1000)
-          });
-        }
-        state.bathroom[gender] = null;
-        saveState();
-        updateBathroom(Date.now());
-      } else {
-        currentGenderCheckout = gender;
-        openTeacherModal();
-      }
-    }
-
-    function closeRosterModal() {
-      document.getElementById('roster-modal').style.display = 'none';
-      currentGenderCheckout = null;
-    }
-
-    function makeButton(className, text, onClick) {
-      const btn = document.createElement('button');
-      btn.className = className;
-      btn.textContent = text;
-      btn.addEventListener('click', onClick);
-      return btn;
-    }
-
-    function openTeacherModal() {
-      const modal = document.getElementById('roster-modal');
-      const content = document.getElementById('roster-content');
-      const actions = document.getElementById('roster-actions');
-      document.getElementById('roster-title').textContent = `Select Teacher (${currentGenderCheckout})`;
-
-      content.innerHTML = '';
-      ['Josefowicz', 'Friedman', 'Tyrakowski'].forEach(teacher => {
-        content.appendChild(makeButton('btn-choice', teacher, () => openStudentModal(teacher)));
-      });
-
-      actions.innerHTML = '';
-      actions.appendChild(makeButton('btn-secondary', 'Cancel', closeRosterModal));
-
-      modal.style.display = 'flex';
-    }
-
-    function openStudentModal(teacher) {
-      const content = document.getElementById('roster-content');
-      const actions = document.getElementById('roster-actions');
-      document.getElementById('roster-title').textContent = `Select Student (${teacher})`;
-
-      // Names already out in the other bathroom can't be checked out twice
-      const outNow = Object.values(state.bathroom).filter(Boolean).map(b => b.name);
-
-      const list = document.createElement('div');
-      list.className = 'roster-list';
-      rosters[teacher].forEach(name => {
-        const btn = makeButton('roster-btn', name, () => selectStudent(name, teacher));
-        if (outNow.includes(name)) btn.disabled = true;
-        list.appendChild(btn);
-      });
-      content.innerHTML = '';
-      content.appendChild(list);
-
-      actions.innerHTML = '';
-      actions.appendChild(makeButton('btn-secondary', 'Back', openTeacherModal));
-      actions.appendChild(makeButton('btn-secondary', 'Cancel', closeRosterModal));
-    }
-
-    function selectStudent(studentName, teacher) {
-      const gender = currentGenderCheckout;
-      closeRosterModal();
-      if (!gender || state.bathroom[gender]) return;
-
-      const now = Date.now();
-      state.log.push({ name: studentName, teacher, gender, out: now, back: null });
-      state.bathroom[gender] = { name: studentName, start: now, logIndex: state.log.length - 1 };
-      saveState();
-      updateBathroom(now);
-
-      sendToSheet({
-        action: 'out',
-        date: sheetDate(now),
-        name: studentName,
-        teacher,
-        timeOut: fmtClock(now)
-      });
-    }
-
-    // ---------- Google Sheet logging ----------
-    // Each checkout/return is queued and sent in order. If the Wi-Fi drops,
-    // the queue is saved on the iPad and retried until it goes through.
-    function sheetDate(ts) {
-      return new Date(ts).toLocaleDateString('en-US', { timeZone: TZ });
-    }
-    function loadSheetQueue() {
-      try { return JSON.parse(localStorage.getItem(SHEET_QUEUE_KEY)) || []; } catch (e) { return []; }
-    }
-    function saveSheetQueue() {
-      try { localStorage.setItem(SHEET_QUEUE_KEY, JSON.stringify(sheetQueue)); } catch (e) { /* ignore */ }
-    }
-
-    let sheetQueue = loadSheetQueue();
-    let sheetFlushing = false;
-
-    function sendToSheet(payload) {
-      if (!SHEET_WEBHOOK_URL) return;
-      sheetQueue.push(payload);
-      saveSheetQueue();
-      flushSheetQueue();
-    }
-
-    async function flushSheetQueue() {
-      if (sheetFlushing || !SHEET_WEBHOOK_URL || sheetQueue.length === 0) return;
-      sheetFlushing = true;
-      try {
-        while (sheetQueue.length > 0) {
-          await fetch(SHEET_WEBHOOK_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            body: JSON.stringify(sheetQueue[0])
-          });
-          sheetQueue.shift();
-          saveSheetQueue();
-        }
-      } catch (e) {
-        // Offline or Google unreachable: leave it queued and retry later
-      } finally {
-        sheetFlushing = false;
-      }
-    }
-
-    function updateBathroom(now) {
-      ['Girls', 'Boys'].forEach(gender => {
-        const b = state.bathroom[gender];
-        const btn = document.getElementById(`btn-${gender.toLowerCase()}`);
-        if (b) {
-          btn.className = 'bathroom-btn active-checkout';
-          btn.innerHTML = `<span>${escapeHtml(b.name)}</span><span class="bathroom-time">${fmtDuration((now - b.start) / 1000)}</span>`;
-        } else {
-          btn.className = `bathroom-btn btn-${gender.toLowerCase()}`;
-          btn.innerHTML = `<span>${gender}</span>`;
-        }
-      });
-    }
-
-    // Tapping the dark background closes the student/teacher picker
-    document.getElementById('roster-modal').addEventListener('click', e => {
-      if (e.target.id === 'roster-modal') closeRosterModal();
-    });
-
-    // ---------- Time-based Schedule System ----------
-    function tick() {
-      const now = Date.now();
-      const p = chicagoParts();
-
-      // New day: clear everything and ask for the mode again
-      if (p.dateKey !== state.dateKey) {
-        state = freshState(p.dateKey);
-        saveState();
-        closeRosterModal();
-        updateHallway(now);
-        updateBathroom(now);
-        updateChallengeWindow(-1);
-        showModeModal();
-        return;
-      }
-
-      updateHallway(now);
-      updateBathroom(now);
-
-      if (!state.mode) return;
-      const cur = p.hrs * 60 + p.mins;
-      updateChallengeWindow(cur);
-      checkAudioTriggers(cur);
-      checkPdfTrigger(cur);
-    }
-
-    function updateChallengeWindow(cur) {
-      const statusBox = document.getElementById('testing-status');
-      const sched = SCHEDULES[state.mode];
-      const isOpen = !!sched && sched.challenge.some(([start, end]) => cur >= toMin(start) && cur < toMin(end));
-
-      statusBox.className = `status-square ${isOpen ? 'status-open' : 'status-closed'}`;
-      statusBox.textContent = isOpen ? 'Challenge Window Open' : 'Challenge Window Closed';
-    }
-
-    function playAudio(audio) {
-      audio.currentTime = 0;
-      audio.play().catch(() => {});
-    }
-
-    function checkAudioTriggers(cur) {
-      const sched = SCHEDULES[state.mode];
-      [['miserlou', miserlouAudio], ['rumble', rumbleAudio]].forEach(([k, audio]) => {
-        sched[k].forEach(t => {
-          const key = `${state.mode}_${k}_${t}`;
-          const m = toMin(t);
-          if (!state.played[key] && cur >= m && cur < m + AUDIO_GRACE_MIN) {
-            state.played[key] = true;
-            saveState();
-            playAudio(audio);
-          }
-        });
-      });
-    }
-
-    function checkPdfTrigger(cur) {
-      const m = toMin(SCHEDULES[state.mode].pdf);
-      if (!state.played.pdf && cur >= m && cur < m + PDF_GRACE_MIN) {
-        state.played.pdf = true;
-        saveState();
-        generatePDF();
-      }
-    }
-
-    // ---------- PDF Export ----------
-    function generatePDF() {
-      const { jsPDF } = window.jspdf;
-      const doc = new jsPDF();
-      const now = Date.now();
-
-      doc.setFontSize(16);
-      doc.text("Classroom Bathroom Checkout Log", 15, 20);
-      doc.setFontSize(12);
-      doc.text(`Date: ${state.dateKey}`, 15, 30);
-      doc.text(`Schedule Mode: ${state.mode ? state.mode.toUpperCase() + ' DAY' : 'NOT SET'}`, 15, 38);
-      doc.text(`Total checkouts: ${state.log.length}`, 15, 46);
-
-      const cols = { out: 15, back: 42, dur: 69, name: 92, gender: 178 };
-      let y = 58;
-
-      const drawHeader = () => {
-        doc.setFont(undefined, 'bold');
-        doc.text("Out", cols.out, y);
-        doc.text("Back", cols.back, y);
-        doc.text("Gone", cols.dur, y);
-        doc.text("Student Name", cols.name, y);
-        doc.text("Gender", cols.gender, y);
-        doc.line(15, y + 2, 195, y + 2);
-        doc.setFont(undefined, 'normal');
-        y += 10;
-      };
-      drawHeader();
-
-      if (state.log.length === 0) {
-        doc.text("No checkouts recorded today.", cols.out, y);
-      } else {
-        state.log.forEach(item => {
-          if (y > 275) { doc.addPage(); y = 20; drawHeader(); }
-          const gone = item.back ? fmtDuration((item.back - item.out) / 1000) : `${fmtDuration((now - item.out) / 1000)}*`;
-          doc.text(fmtClock(item.out), cols.out, y);
-          doc.text(item.back ? fmtClock(item.back) : 'Still out', cols.back, y);
-          doc.text(gone, cols.dur, y);
-          doc.text(doc.splitTextToSize(item.name, 82)[0], cols.name, y);
-          doc.text(item.gender, cols.gender, y);
-          y += 8;
-        });
-        if (state.log.some(item => !item.back)) {
-          y += 4;
-          if (y > 285) { doc.addPage(); y = 20; }
-          doc.setFontSize(10);
-          doc.text("* Still out when this log was exported; time shown is up to export.", cols.out, y);
-        }
-      }
-
-      doc.save(`checkout-log-${state.dateKey}.pdf`);
-    }
-
-    // ---------- Start ----------
-    updateHallway(Date.now());
-    updateBathroom(Date.now());
-    showModeModal();
-    setInterval(tick, 1000);
-    // Catch up immediately when the iPad wakes or the tab comes back into view
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { tick(); flushSheetQueue(); }
-    });
-
-    // Retry any unsent sheet entries
-    flushSheetQueue();
-    setInterval(flushSheetQueue, 30000);
-    window.addEventListener('online', flushSheetQueue);
-  </script>
+/* ================= GO ================= */
+setUI();
+render();
+tick(); setInterval(tick, 1000);
+poll(); setInterval(poll, POLL_MS);
+</script>
 </body>
 </html>
